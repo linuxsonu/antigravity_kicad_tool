@@ -10,6 +10,23 @@ Complete open-source mirror of **KiCad Pilot** — combining the **55-tool KiCad
 
 ---
 
+## Table of Contents
+
+- [Architecture](#architecture)
+- [Prerequisites](#prerequisites)
+- [Quick Start (1-Command Setup)](#quick-start-1-command-setup)
+- [Using the Docked KiCad `AI Chat` Plugin & Tab Assist](#using-the-docked-kicad-ai-chat-plugin--tab-assist)
+- [Manual Setup in Antigravity](#manual-setup-in-antigravity)
+- [Optional Antigravity Plugin Bundle](#optional-antigravity-plugin-bundle)
+- [Verify Your Connection](#verify-your-connection)
+- [Tool Reference (55 Consolidated MCP Tools)](#tool-reference-55-consolidated-mcp-tools)
+- [Environment Variables](#environment-variables)
+- [Troubleshooting](#troubleshooting)
+- [Development & Tests](#development--tests)
+- [Open-Source License & Compliance](#open-source-license--compliance)
+
+---
+
 ## Architecture
 
 ```text
@@ -282,6 +299,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ---
 
-## Attribution & License
+## Open-Source License & Compliance
 
-Released under the [MIT License](LICENSE). See [NOTICE.md](NOTICE.md) for upstream credits (`Ssbullock/kicad-pilot` and optional `Ssbullock/KiCadRoutingTools`).
+Released under the [MIT License](LICENSE). Full attribution and the audited dependency table are in [NOTICE.md](NOTICE.md).
+
+- **100% Open Source:** Zero proprietary/enterprise CAD SDKs (no SolidWorks, NX, Creo, Altium, Allegro, CATIA, or GemCAD dependencies), zero closed-source binaries, and zero external CDN scripts in `ui.html`.
+- **Upstream Attribution:** Complete mirror of the MIT-licensed [`Ssbullock/kicad-pilot`](https://github.com/Ssbullock/kicad-pilot) codebase (including `docs/screenshots/*` and PCM assets), plus optional pinned [`KiCadRoutingTools`](https://github.com/Ssbullock/KiCadRoutingTools) (`Copyright (c) 2026 drandyhaas`, MIT License — not vendored in git; fetched only with `--with-router`).
+- **Audited Runtime Dependencies:** All 44 Python packages verified in this stack are OSI-approved permissive or unmodified weak-copyleft licenses (**MIT**, **BSD-3-Clause**, **Apache-2.0**, **MIT-CMU**, **PSF**, and unmodified **`certifi` MPL-2.0**) — **zero GPL/AGPL Python packages**.
+- **KiCad (`GPLv3+`) Runtime Boundary:** Pure MCP mode (`--mcp-only`) imports **zero `pcbnew` / SWIG bindings** (IPC via MIT `kicad-python` + `kicad-cli` subprocess only). Only `plugin/kicad_ai_chat_plugin.py` (optional docked GUI `ActionPlugin`) and `tools/_pcbnew_headless_worker.py` (opt-in `KICAD_PILOT_HEADLESS_PCB` eval worker) import `pcbnew` at runtime. MIT is explicitly GPLv3-compatible.
+- **Publishing Your Own Fork / PCM Release:** Before publishing a custom KiCad PCM feed from a fork, update `identifier`, `author`, and `resources` in [`pcm/metadata.json`](pcm/metadata.json) and pass `--repo <YOUR_ORG>/<YOUR_REPO>` to [`package_pcm.py`](package_pcm.py) so your package does not collide with upstream `com.github.ssbullock.kicad-pilot`.
+- **Trademarks:** This is an independent open-source project. *KiCad*, *Google Antigravity*, *Claude*, *Cursor*, and *OpenAI* are trademarks of their respective owners; this project is not affiliated with or endorsed by them.
