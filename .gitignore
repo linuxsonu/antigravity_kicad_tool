@@ -1,0 +1,29 @@
+# Python / virtualenv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Runtime state & caches
+.env
+.env.*
+vendor/
+.change_journal.jsonl
+.turn_baselines.json
+.plan_mode_state.json
+.editor_state/
+.sch_reload_request.json
+.renders/
+.attachments/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Backups & temp files
+*.bak
+*.tmp

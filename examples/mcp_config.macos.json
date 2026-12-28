@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "kicad-pilot": {
+      "command": "/path/to/kicad-antigravity-mcp/.venv/bin/python",
+      "args": [
+        "/path/to/kicad-antigravity-mcp/mcp_server.py"
+      ],
+      "env": {
+        "KICAD_CLI": "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
+      }
+    }
+  }
+}

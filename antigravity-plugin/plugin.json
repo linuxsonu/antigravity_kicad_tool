@@ -1,0 +1,6 @@
+{
+  "name": "kicad-antigravity-mcp",
+  "description": "Live KiCad 9/10 IPC + kicad-cli stdio MCP server (55 PCB, routing, schematic, SI, and DRC/ERC tools) with Antigravity workflow rules and skills.",
+  "version": "1.0.0",
+  "license": "MIT"
+}

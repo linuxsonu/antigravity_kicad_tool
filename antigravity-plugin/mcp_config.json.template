@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "__SERVER_NAME__": {
+      "command": "__VENV_PYTHON__",
+      "args": [
+        "__MCP_SERVER_PY__"
+      ],
+      "env": {
+        "KICAD_CLI": "__KICAD_CLI__"
+      }
+    }
+  }
+}
