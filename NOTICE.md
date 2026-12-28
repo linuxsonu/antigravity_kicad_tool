@@ -1,14 +1,17 @@
 # Third-Party Notices & Attribution
 
-This repository packages a pure-MCP distribution of the KiCad 9/10 live IPC + `kicad-cli` server together with Google Antigravity setup automation, diagnostics, plugin packaging, and documentation.
+This repository mirrors the full MIT-licensed **KiCad Pilot** suite together with turnkey **Google Antigravity** setup automation, an optional Antigravity plugin bundle, enhanced Windows `kicad-cli` auto-discovery, and stdio/IPC diagnostics.
 
 ## Upstream Open-Source Projects
 
 ### KiCad Pilot
 - **Repository:** https://github.com/Ssbullock/kicad-pilot
 - **License:** MIT License (`Copyright (c) 2026 KiCad Pilot Contributors`)
-- **Components included:** `mcp_server.py`, `router.lock`, and the pure-MCP modules under `tools/` (excluding docked web-UI modules `ghost_tab.py`, `smart_tab.py`, and `style_profile.py`).
-- **Modifications:** Enhanced `tools/ipc_client.py` Windows `kicad-cli.exe` auto-discovery to also inspect Windows Registry (`App Paths` / `Uninstall`) and common custom drive root paths (`<DRIVE>:\KiCad`, checked across `C:`, `D:`, `E:`).
+- **Components included:** Complete codebase — `mcp_server.py`, all `tools/*.py` (including `ghost_tab.py`, `smart_tab.py`, `style_profile.py`), docked KiCad `AI Chat` UI (`server.py`, `ui.html`, `agent_runner.py`, `plugin/`), PCM packager (`package_pcm.py`, `pcm/`), `docs/`, `evals/`, upstream `tests/`, `examples/`, and `router.lock`.
+- **Modifications / Additions:**
+  - Enhanced `tools/ipc_client.py` Windows `kicad-cli.exe` auto-discovery to also inspect Windows Registry (`App Paths` / `Uninstall`) and common custom drive root paths (`<DRIVE>:\KiCad`, checked across `C:`, `D:`, `E:`).
+  - Added `scripts/setup_antigravity.py`, `scripts/verify_connection.py`, `antigravity-plugin/`, `examples/mcp_config.{windows,macos,linux}.json`, and `tests/test_mcp_and_setup.py`.
+  - Updated `install.ps1` and `install.sh` to drive the unified Antigravity + KiCad docked plugin installer.
 
 ### KiCadRoutingTools (Optional External Dependency)
 - **Repository:** https://github.com/Ssbullock/KiCadRoutingTools (pinned in `router.lock`)

@@ -1,5 +1,6 @@
 Param(
     [switch]$WithRouter,
+    [switch]$McpOnly,
     [switch]$InstallPlugin,
     [switch]$SkipConfig,
     [string]$KicadCli = "",
@@ -39,6 +40,7 @@ $pyArgs = @()
 $pyArgs += $py.Args
 $pyArgs += $SetupScript
 if ($WithRouter) { $pyArgs += "--with-router" }
+if ($McpOnly) { $pyArgs += "--mcp-only" }
 if ($InstallPlugin) { $pyArgs += "--install-plugin" }
 if ($SkipConfig) { $pyArgs += "--skip-config" }
 if ($KicadCli) { $pyArgs += @("--kicad-cli", $KicadCli) }

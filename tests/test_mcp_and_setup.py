@@ -118,16 +118,65 @@ class TestMcpAndSetup(unittest.TestCase):
             self.assertTrue((target / "rules" / "AGENTS.md").exists())
             self.assertTrue((target / "skills" / "kicad-live-workflow" / "SKILL.md").exists())
 
+    def test_install_kicad_docked_plugin(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = Path(tmp) / "home"
+            fake_docs = Path(tmp) / "docs"
+            (fake_docs / "KiCad" / "10.0").mkdir(parents=True)
+
+            dry_res = setup_antigravity.install_kicad_docked_plugin(
+                repo_dir=REPO_DIR,
+                venv_python=PurePosixPath("/opt/kicad-mcp/.venv/bin/python"),
+                home_dir=fake_home,
+                docs_dir=fake_docs,
+                platform_name="win32",
+                dry_run=True,
+            )
+            self.assertFalse((fake_home / ".kicad-pilot" / "config.json").exists())
+            self.assertEqual(len(dry_res["installed_paths"]), 1)
+
+            res = setup_antigravity.install_kicad_docked_plugin(
+                repo_dir=REPO_DIR,
+                venv_python=PurePosixPath("/opt/kicad-mcp/.venv/bin/python"),
+                home_dir=fake_home,
+                docs_dir=fake_docs,
+                platform_name="win32",
+                dry_run=False,
+            )
+            cfg_path = fake_home / ".kicad-pilot" / "config.json"
+            self.assertTrue(cfg_path.exists())
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            self.assertEqual(cfg["install_dir"], str(REPO_DIR))
+            self.assertEqual(cfg["python"], "/opt/kicad-mcp/.venv/bin/python")
+            self.assertTrue((fake_docs / "KiCad" / "10.0" / "scripting" / "plugins" / "kicad_ai_chat_plugin.py").exists())
+            self.assertEqual(len(res["installed_paths"]), 1)
+
+    def test_docked_server_and_plugin_import(self) -> None:
+        import agent_runner
+        import server
+
+        self.assertTrue(hasattr(server, "app") or callable(getattr(server, "main", None)))
+        self.assertIsNotNone(agent_runner)
+
     def test_no_personal_paths_in_repo(self) -> None:
         forbidden = [
             "sonu" + " singh",
             "D:" + "\\kicad",
             "D:" + "/kicad",
         ]
-        skip_dirs = {".git", ".venv", "__pycache__", "vendor"}
+        skip_dirs = {".git", ".venv", "__pycache__", "vendor", ".editor_state", ".renders", ".attachments"}
+        skip_files = {
+            ".mcp_runtime_config.json",
+            ".session_token",
+            ".conversations.json",
+            ".change_journal.jsonl",
+            ".turn_baselines.json",
+            ".plan_mode_state.json",
+            ".sch_reload_request.json",
+        }
         offenders: list[str] = []
         for path in REPO_DIR.rglob("*"):
-            if path.is_dir() or any(part in skip_dirs for part in path.parts):
+            if path.is_dir() or path.name in skip_files or any(part in skip_dirs for part in path.parts):
                 continue
             try:
                 content = path.read_text(encoding="utf-8")

@@ -4,41 +4,42 @@
 [![KiCad 9/10](https://img.shields.io/badge/KiCad-9.0%20%7C%2010.0-green.svg)](https://www.kicad.org/)
 [![MCP Stdio](https://img.shields.io/badge/MCP-55%20Tools%20(stdio)-orange.svg)](https://modelcontextprotocol.io/)
 
-Open-source, pure-MCP **KiCad 9/10** server (**55 tools**) packaged with turnkey **Google Antigravity** setup automation, optional **Antigravity plugin bundle**, cross-platform `kicad-cli` auto-discovery (including Windows Registry & custom drives), and live stdio/IPC verification diagnostics.
+Complete open-source mirror of **KiCad Pilot** — combining the **55-tool KiCad 9/10 live IPC + `kicad-cli` MCP server**, the **native docked KiCad `AI Chat` UI** (with Cursor-style Tab Assist, `Cmd+K` inline edits, `Shift+D` Stamp-and-Chain replication, and Review Changes diffs), and the **KiCad PCM packager** — packaged with turnkey **Google Antigravity** auto-setup, an optional Antigravity plugin bundle, enhanced Windows `kicad-cli` discovery, and stdio/IPC diagnostics.
 
-Built on the MIT-licensed [kicad-pilot](https://github.com/Ssbullock/kicad-pilot) MCP engine — stripped of docked web-UI dependencies so it installs cleanly in seconds and connects straight to Antigravity (or any stdio MCP client).
+![KiCad Pilot live demo: group move with rerouting, multi-channel replication, and per-change diff review inside KiCad](docs/screenshots/demo.gif)
 
 ---
 
 ## Architecture
 
 ```text
-┌─────────────────────────┐
-│   Google Antigravity    │
-│  (App / IDE / agy CLI)  │
-└────────────┬────────────┘
-             │ stdio (JSON-RPC 2.0)
-             │ mcp_config.json / plugin bundle
-┌────────────▼────────────┐
-│      mcp_server.py      │
-│  • 55 Consolidated Tools│
-│  • Pure KiCad IPC API   │
-│  • Change Journal/Undo  │
-│  • Stdio-safe logging   │
-└──────┬────────────┬─────┘
-       │            │
-       │ IPC API    │ Subprocess CLI
-       │ (kipy)     │ (kicad-cli)
-┌──────▼──────┐  ┌──▼──────────────────┐
-│ KiCad 9/10  │  │ ERC / DRC / Export  │
-│ PCB Editor  │  │ SVG / Gerber / BOM  │
-│ (live RAM)  │  │ + .kicad_sch edits  │
-└─────────────┘  └─────────────────────┘
+┌───────────────────────────┐    ┌─────────────────────────────────────────┐
+│    Google Antigravity     │    │     KiCad 9/10 PCB & Schematic UI       │
+│  (App / IDE / agy CLI)    │    │  • Native Docked "AI Chat" Panel        │
+└─────────────┬─────────────┘    │  • Tab Assist, Cmd+K, Shift+D Replicate │
+              │ stdio JSON-RPC   └───────────────┬─────────────────────────┘
+              │ mcp_config.json                  │ HTTP + SSE (127.0.0.1:8765)
+              │                                  │ Host/Origin + Session Token
+              │                    ┌─────────────▼─────────────┐
+              │                    │  server.py + ui.html      │
+              │                    │  agent_runner.py (BYOK /  │
+              │                    │  Claude / Codex / agy)    │
+              │                    └─────────────┬─────────────┘
+              ▼                                  ▼
+┌──────────────────────────────────────────────────────────┐
+│                 mcp_server.py (55 Tools)                 │
+│  • Pure KiCad 9/10 IPC API (live RAM, non-destructive)   │
+│  • Atomic Change Journal & Checkpoints                   │
+│  • Optional Rust A* & Dubins Diff-Pair Autorouter        │
+│  • kicad-cli ERC / DRC / BOM / Gerber / 3D Render        │
+└──────────────────────────┬───────────────────────────────┘
+                           │
+                           ▼
+           KiCad 9/10 IPC Socket + kicad-cli
 ```
 
+- **Full Parity Setup:** One command configures **both** Antigravity (`mcp_config.json`) and the docked KiCad **`AI Chat`** plugin (`~/.kicad-pilot/config.json` + `KiCad/{10.0,9.0}/scripting/plugins/kicad_ai_chat_plugin.py`). Pass `--mcp-only` / `-McpOnly` if you only want the headless MCP server.
 - **Non-destructive live PCB editing:** Board edits apply in KiCad RAM via the official KiCad 9/10 IPC API (`kicad-python` / `kipy`) — tools never overwrite your `.kicad_pcb` on disk.
-- **Zero SWIG (`pcbnew`) required by default:** Pure IPC + `kicad-cli`.
-- **Clean stdout framing:** `mcp_server.py` redirects accidental prints to `stderr` so stdio JSON-RPC never breaks.
 - **Smart Windows discovery:** Auto-detects `kicad-cli.exe` via `KICAD_CLI`, `PATH`, `Program Files`, Windows Registry (`App Paths` / `Uninstall`), and custom drive roots (`C:`, `D:`, `E:` `\KiCad`).
 
 ---
@@ -49,6 +50,7 @@ Built on the MIT-licensed [kicad-pilot](https://github.com/Ssbullock/kicad-pilot
   **KiCad → Preferences → Plugins → ☑ Enable KiCad API**
 - **Python 3.10+** (on Windows, install from python.org — avoid the Microsoft Store alias stub)
 - **Google Antigravity** (App, IDE, or `agy` CLI)
+- *(Linux only, for the docked `AI Chat` WebView panel)* `sudo apt install python3-wxgtk-webview4.0`
 - *(Optional)* Git + Rust toolchain only if enabling the optional `KiCadRoutingTools` autorouter (`--with-router`; prebuilt wheels are downloaded automatically when available)
 
 ---
@@ -60,15 +62,22 @@ Built on the MIT-licensed [kicad-pilot](https://github.com/Ssbullock/kicad-pilot
 ```powershell
 git clone https://github.com/<YOUR_ORG>/kicad-antigravity-mcp.git
 cd kicad-antigravity-mcp
+
+# Full setup: Antigravity MCP + docked KiCad 'AI Chat' plugin + pinned Rust autorouter
+.\install.ps1 -WithRouter
+
+# Standard setup (without compiling/downloading Rust autorouter)
 .\install.ps1
+
+# MCP server only (skip docked KiCad 'AI Chat' plugin)
+.\install.ps1 -McpOnly
 ```
 
-Optional flags:
+Additional flags:
 ```powershell
 .\install.ps1 -InstallPlugin     # Also install Antigravity plugin bundle (~/.gemini/config/plugins/)
-.\install.ps1 -WithRouter        # Also install pinned KiCadRoutingTools Rust A* autorouter
 .\install.ps1 -KicadCli "<CUSTOM_DRIVE>:\KiCad\bin\kicad-cli.exe"
-.\install.ps1 -DryRun            # Preview mcp_config.json diff without writing files
+.\install.ps1 -DryRun            # Preview changes without writing files
 ```
 
 ### macOS & Linux
@@ -76,23 +85,52 @@ Optional flags:
 ```bash
 git clone https://github.com/<YOUR_ORG>/kicad-antigravity-mcp.git
 cd kicad-antigravity-mcp
-./install.sh
-```
 
-Optional flags:
-```bash
-./install.sh --install-plugin    # Also install Antigravity plugin bundle
-./install.sh --with-router       # Also install pinned KiCadRoutingTools Rust A* autorouter
-./install.sh --kicad-cli /path/to/kicad-cli
-./install.sh --dry-run           # Preview mcp_config.json diff without writing files
+# Full setup: Antigravity MCP + docked KiCad 'AI Chat' plugin + pinned Rust autorouter
+./install.sh --with-router
+
+# Standard setup (without autorouter)
+./install.sh
+
+# MCP server only (skip docked KiCad 'AI Chat' plugin)
+./install.sh --mcp-only
 ```
 
 What the installer does:
-1. Creates `.venv` and installs minimal pure-MCP dependencies (`requirements.txt`).
+1. Creates `.venv` and installs all dependencies (`requirements.txt`).
 2. Auto-detects `kicad-cli` across OS paths and Windows Registry.
 3. Verifies `mcp_server.py` loads all 55 tools cleanly inside `.venv`.
 4. Safely merges the server entry into `~/.gemini/antigravity/mcp_config.json` (preserving all existing MCP servers and writing a `.bak` backup first).
 5. Sets `"PYTHONUTF8": "1"` automatically on Windows to prevent Unicode encoding issues on stdio.
+6. Unless `--mcp-only` / `-McpOnly` is passed, writes `~/.kicad-pilot/config.json` and installs `plugin/kicad_ai_chat_plugin.py` into your KiCad 10.0 / 9.0 `scripting/plugins/` directory.
+
+---
+
+## Using the Docked KiCad `AI Chat` Plugin & Tab Assist
+
+After running the full installer:
+1. Open a `.kicad_pcb` in KiCad 9/10 PCB Editor.
+2. Enable **Preferences → Plugins → ☑ Enable KiCad API**.
+3. Click **Tools → External Plugins → AI Chat**.
+
+Key interactive shortcuts inside PCB Editor:
+
+| Shortcut | Action |
+| --- | --- |
+| **`Tab`** | Preview & cycle deterministic EE placements + cached Smart placement |
+| **`Shift+Tab`** | Preview & cycle 4 routing profiles (`Planar`, `Direct`, `Aggressive`, `Smart Route`) |
+| **`Space+Tab` / `Cmd+.`** | Trigger single-shot Smart Place or Smart Route |
+| **`Shift+D`** | Stamp-and-Chain channel replication |
+| **`R` / `F`** *(stamping)* | Rotate 90° CCW (`R`) or mirror & flip `F.Cu ↔ B.Cu` (`F`) |
+| **`Left-Click` / `Enter`** | Commit active preview |
+| **`Right-Click` / `Esc`** | Cancel and revert cleanly |
+| **`Cmd+K` / `Ctrl+K`** | Open floating Inline Edit bar |
+
+### Building the KiCad PCM Package
+
+```bash
+python package_pcm.py --out dist/pcm
+```
 
 ---
 
@@ -104,7 +142,7 @@ If you prefer editing `mcp_config.json` directly:
    - **Antigravity App:** Open **Plugins** in the left sidebar → **Installed** → **MCP Servers** → **Copy Config File Path**
      *(Note: In the **Knowledge Work** layout, switch **Settings → General → Interface Layout** to **Software Engineering** to view MCP Servers.)*
    - **Typical global path:** `~/.gemini/antigravity/mcp_config.json`
-2. Add the server entry (templates available in [`examples/`](examples/)):
+2. Add the server entry (templates in [`examples/`](examples/), including configs for Claude Code, Cursor, and Codex):
 
    **Windows** ([`examples/mcp_config.windows.json`](examples/mcp_config.windows.json)):
    ```json
@@ -166,20 +204,13 @@ If you prefer editing `mcp_config.json` directly:
 
 ## Optional Antigravity Plugin Bundle
 
-Passing `--install-plugin` (or `-InstallPlugin`) installs [`antigravity-plugin/`](antigravity-plugin/) into `~/.gemini/config/plugins/kicad-antigravity-mcp/`:
-
-- `plugin.json` — plugin manifest
-- `mcp_config.json` — generated with your resolved `.venv` Python, `mcp_server.py`, and `kicad-cli` paths
-- `rules/AGENTS.md` — non-destructive KiCad workflow rules (live IPC safety, checkpoints, unsaved schematic protection)
-- `skills/kicad-live-workflow/SKILL.md` — step-by-step PCB/schematic workflow guide for Antigravity
+Passing `--install-plugin` (or `-InstallPlugin`) installs [`antigravity-plugin/`](antigravity-plugin/) into `~/.gemini/config/plugins/kicad-antigravity-mcp/` containing `plugin.json`, resolved `mcp_config.json`, `rules/AGENTS.md`, and `skills/kicad-live-workflow/SKILL.md`.
 
 > Tip: Install either globally via `mcp_config.json` **or** via `--install-plugin` (using `--skip-config` with `--install-plugin`) to avoid registering the same server twice.
 
 ---
 
 ## Verify Your Connection
-
-Run the built-in diagnostic tool anytime:
 
 ```powershell
 # Full check (packages + kicad-cli + real stdio MCP handshake + live KiCad IPC ping):
@@ -189,15 +220,9 @@ Run the built-in diagnostic tool anytime:
 .\.venv\Scripts\python.exe scripts\verify_connection.py --skip-kicad
 ```
 
-On macOS/Linux:
-```bash
-.venv/bin/python scripts/verify_connection.py
-.venv/bin/python scripts/verify_connection.py --skip-kicad
-```
-
 Expected output:
 ```text
-[OK]   Python 3.12.x with all required packages (9/9)
+[OK]   Python 3.11.x with all required packages (9/9)
 [OK]   kicad-cli: ... (9.0.x / 10.0.x)
 [OK]   MCP stdio JSON-RPC handshake succeeded (55 tools discovered)
 [OK]   Live KiCad IPC connection verified (ping succeeded)
@@ -227,6 +252,8 @@ Expected output:
 | `KICAD_CLI` | Explicit path to `kicad-cli` / `kicad-cli.exe` | Auto-detected |
 | `PYTHONUTF8` | Forces UTF-8 stdio encoding on Windows (recommended: `"1"`) | Set by installer on Windows |
 | `KICAD_ROUTING_TOOLS_DIR` | Path to optional `KiCadRoutingTools` checkout | `./vendor/KiCadRoutingTools` |
+| `KICAD_PILOT_DIR` | Override install directory used by the docked KiCad plugin | Read from `~/.kicad-pilot/config.json` |
+| `KICAD_PILOT_PORT` | Local port for the docked `AI Chat` backend server | `8765` |
 | `KICAD_MCP_DATASHEET_DIR` | Shared global cache directory for downloaded PDF datasheets | `~/.kicad-mcp/datasheets` |
 | `KICAD_PILOT_LEGACY_TOOLS` | Set to `1` to expose legacy unconsolidated tool aliases | `0` |
 
@@ -238,15 +265,17 @@ Expected output:
 - **`kicad-cli` not found (custom install drive):** Auto-discovery checks Windows Registry and `<DRIVE>:\KiCad` (`C:`, `D:`, `E:`), or pass `--kicad-cli "<PATH>\kicad-cli.exe"` / set `KICAD_CLI` in `env`.
 - **KiCad IPC connection refused:** Open KiCad 9/10 PCB Editor, open a `.kicad_pcb` board, and confirm **Preferences → Plugins → ☑ Enable KiCad API** is checked. Restart KiCad after enabling it.
 - **"KiCad PCB Editor is currently busy":** An interactive tool or modal dialog (like DRC or Properties) is open in KiCad. Click the canvas, press `Esc`, close the dialog, and retry.
-- **Schematic write blocked (unsaved changes):** Schematic tools refuse to overwrite `.kicad_sch` while a newer KiCad `_autosave-*` or unsaved editor state is detected. Save (`Ctrl+S`) or discard edits in Schematic Editor first.
+- **Schematic write blocked (unsaved changes):** Schematic tools refuse to overwrite `.kicad_sch` while unsaved editor changes or a newer `_autosave-*` file exist. Save (`Ctrl+S`) or discard edits in Schematic Editor first.
 
 ---
 
 ## Development & Tests
 
 ```bash
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -p "test_mcp_and_setup.py" -v
+python -m pytest tests -q --ignore=tests/test_krt_fork_integration.py
 python scripts/verify_connection.py --skip-kicad
+python package_pcm.py --out dist/pcm
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.

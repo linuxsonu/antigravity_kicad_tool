@@ -9,6 +9,10 @@ build/
 # Runtime state & caches
 .env
 .env.*
+.conversations.json
+.mcp_runtime_config.json
+.kicad-pilot/
+.session_token
 vendor/
 .change_journal.jsonl
 .turn_baselines.json
@@ -17,6 +21,7 @@ vendor/
 .sch_reload_request.json
 .renders/
 .attachments/
+evals/runs/
 
 # OS / Editor
 .DS_Store

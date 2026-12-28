@@ -366,9 +366,83 @@ def verify_import(repo_dir: Path, venv_py: Path) -> None:
     subprocess.run(cmd, check=True)
 
 
+def install_kicad_docked_plugin(
+    repo_dir: Path,
+    venv_python: Path,
+    home_dir: Path | None = None,
+    docs_dir: Path | None = None,
+    platform_name: str | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Install the docked KiCad 'AI Chat' plugin and write `~/.kicad-pilot/config.json`."""
+    home = home_dir or Path.home()
+    plat = platform_name or sys.platform
+    cfg_dir = home / ".kicad-pilot"
+    cfg_path = cfg_dir / "config.json"
+    cfg_payload = {"install_dir": str(repo_dir), "python": str(venv_python)}
+
+    plugin_src = repo_dir / "plugin" / "kicad_ai_chat_plugin.py"
+    if not plugin_src.is_file():
+        raise FileNotFoundError(f"Docked KiCad plugin not found: {plugin_src}")
+
+    if plat.startswith("win"):
+        docs_root = docs_dir or (home / "Documents")
+        candidates = [
+            docs_root / "KiCad" / "10.0" / "scripting" / "plugins",
+            docs_root / "KiCad" / "9.0" / "scripting" / "plugins",
+        ]
+    elif plat == "darwin":
+        docs_root = docs_dir or (home / "Documents")
+        candidates = [
+            docs_root / "KiCad" / "10.0" / "scripting" / "plugins",
+            docs_root / "KiCad" / "9.0" / "scripting" / "plugins",
+        ]
+    else:
+        candidates = [
+            home / ".local" / "share" / "kicad" / "10.0" / "scripting" / "plugins",
+            home / ".local" / "share" / "kicad" / "9.0" / "scripting" / "plugins",
+        ]
+
+    installed_paths: list[Path] = []
+    if dry_run:
+        print(f"[dry-run] Would write {cfg_path}: {json.dumps(cfg_payload)}")
+        for dest_dir in candidates:
+            if dest_dir.parent.parent.is_dir():
+                print(f"[dry-run] Would copy {plugin_src} -> {dest_dir / 'kicad_ai_chat_plugin.py'}")
+                installed_paths.append(dest_dir / "kicad_ai_chat_plugin.py")
+        return {"config_path": cfg_path, "installed_paths": installed_paths}
+
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    cfg_path.write_text(json.dumps(cfg_payload, indent=2) + "\n", encoding="utf-8")
+    print(f"==> Wrote KiCad plugin config: {cfg_path}")
+
+    for dest_dir in candidates:
+        parent_ver_dir = dest_dir.parent.parent
+        if parent_ver_dir.is_dir():
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dest_file = dest_dir / "kicad_ai_chat_plugin.py"
+            shutil.copy2(plugin_src, dest_file)
+            print(f"==> Installed docked 'AI Chat' plugin -> {dest_file}")
+            installed_paths.append(dest_file)
+
+    if not installed_paths:
+        print("NOTE: Could not find an existing KiCad 9.0/10.0 user folder.")
+        print(f"      Copy {plugin_src} manually into your KiCad scripting/plugins/ folder.")
+
+    if plat.startswith("linux"):
+        try:
+            __import__("wx.html2")
+        except Exception:
+            print("WARN: System Python is missing 'wx.html2' (required for the docked AI Chat WebView panel).")
+            print("      On Debian/Ubuntu: sudo apt install python3-wxgtk-webview4.0")
+
+    return {"config_path": cfg_path, "installed_paths": installed_paths}
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Set up kicad-antigravity-mcp for Google Antigravity.")
+    parser = argparse.ArgumentParser(description="Set up kicad-antigravity-mcp for Google Antigravity and KiCad.")
     parser.add_argument("--with-router", action="store_true", help="Also install pinned KiCadRoutingTools Rust A* autorouter.")
+    parser.add_argument("--mcp-only", action="store_true", help="Skip installing the docked KiCad 'AI Chat' plugin.")
     parser.add_argument("--skip-venv", action="store_true", help="Skip creating .venv and installing pip dependencies.")
     parser.add_argument("--skip-config", action="store_true", help="Do not modify Antigravity mcp_config.json.")
     parser.add_argument("--config-path", type=Path, default=DEFAULT_CONFIG_PATH, help="Path to Antigravity mcp_config.json.")
@@ -417,11 +491,19 @@ def main(argv: list[str] | None = None) -> int:
         if not args.dry_run:
             print(f"==> Installed Antigravity plugin bundle: {args.plugin_dir}")
 
+    if not args.mcp_only:
+        install_kicad_docked_plugin(REPO_DIR, venv_py, dry_run=args.dry_run)
+
     print("\nNext steps:")
     print("  1. Open KiCad 9/10 and enable: Preferences -> Plugins -> [x] Enable KiCad API")
     print("  2. Open a board (.kicad_pcb) in KiCad PCB Editor.")
-    print("  3. Restart/reload MCP servers in Antigravity (Plugins -> Installed -> MCP Servers, or /mcp in CLI).")
-    print(f"  4. Verify anytime with: \"{venv_py}\" scripts/verify_connection.py")
+    if not args.mcp_only:
+        print("  3. (Docked UI) Launch 'AI Chat' from Tools -> External Plugins -> AI Chat.")
+        print("  4. Restart/reload MCP servers in Antigravity (Plugins -> Installed -> MCP Servers, or /mcp in CLI).")
+        print(f"  5. Verify anytime with: \"{venv_py}\" scripts/verify_connection.py")
+    else:
+        print("  3. Restart/reload MCP servers in Antigravity (Plugins -> Installed -> MCP Servers, or /mcp in CLI).")
+        print(f"  4. Verify anytime with: \"{venv_py}\" scripts/verify_connection.py")
     return 0
 
 

@@ -5,13 +5,17 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "kicad-antigravity-mcp"
 version = "1.0.0"
-description = "Open-source KiCad 9/10 live IPC + kicad-cli stdio MCP server with turnkey Google Antigravity setup, plugin bundle, and diagnostics"
+description = "Open-source KiCad 9/10 live IPC + kicad-cli MCP server (55 tools) and docked AI Chat / Tab Assist plugin with turnkey Google Antigravity setup, plugin bundle, and diagnostics"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
 dependencies = [
     "kicad-python>=0.5.0",
     "mcp>=1.2.0",
+    "starlette>=0.40.0",
+    "uvicorn>=0.30.0",
+    "sse-starlette>=2.0.0",
+    "python-multipart>=0.0.9",
     "pydantic>=2.7.0",
     "pillow>=10.0.0",
     "pypdf>=4.0.0",
