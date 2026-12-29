@@ -104,6 +104,26 @@ SUBPROCESS_STREAM_LIMIT = 64 * 1024 * 1024  # 64 MiB line buffer for large strea
 TOKEN_FILE = Path(os.environ.get("KICAD_PILOT_TOKEN_FILE", str(Path.home() / ".kicad-pilot" / ".session_token"))).expanduser()
 
 
+def _persist_session_token(tok: str) -> None:
+    """Atomically write `tok` to both TOKEN_FILE and BASE_DIR/.session_token (0600)."""
+    for target in (TOKEN_FILE, BASE_DIR / ".session_token"):
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.exists() and target.read_text(encoding="utf-8").strip() == tok:
+                continue
+            tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
+            fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(tok)
+            os.replace(str(tmp), str(target))
+            try:
+                os.chmod(str(target), 0o600)
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+
 def _create_or_load_session_token() -> str:
     """Race-safe per-launch 256-bit token persisted with strict 0600 permissions.
 
@@ -134,27 +154,12 @@ def _create_or_load_session_token() -> str:
         except Exception:
             pass
 
-    # Mirror to both TOKEN_FILE (if env override) and BASE_DIR/.session_token (0600)
-    for target in (TOKEN_FILE, BASE_DIR / ".session_token"):
-        try:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if target.exists() and target.read_text(encoding="utf-8").strip() == tok:
-                continue
-            tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
-            fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(tok)
-            os.replace(str(tmp), str(target))
-            try:
-                os.chmod(str(target), 0o600)
-            except Exception:
-                pass
-        except Exception:
-            pass
+    _persist_session_token(tok)
     return tok
 
 
 SESSION_TOKEN = _create_or_load_session_token()
+_server_bound_ok: bool = False
 
 _CODE_WATCH_FILES = (
     "server.py",
@@ -181,6 +186,8 @@ _CODE_MTIME_NS = _compute_code_mtime_ns()
 
 
 def _cleanup_session_token_file() -> None:
+    if not _server_bound_ok:
+        return
     for target in (TOKEN_FILE, BASE_DIR / ".session_token"):
         try:
             if target.exists() and target.read_text(encoding="utf-8").strip() == SESSION_TOKEN:
@@ -3211,6 +3218,11 @@ async def dock_bridge_request_schematic(_request: Request) -> JSONResponse:
     return JSONResponse({"ok": True, "in_process_alive": alive, "seq": _dock_schematic_seq})
 
 
+async def dock_bridge_status(_request: Request) -> JSONResponse:
+    alive = (time.time() - _dock_bridge_last_seen) < 4.5 and _dock_bridge_has_schematic
+    return JSONResponse({"ok": True, "in_process_alive": alive, "has_schematic": _dock_bridge_has_schematic})
+
+
 _sch_preview_cache: dict[str, dict[str, Any]] = {}
 
 
@@ -5002,6 +5014,7 @@ app = Starlette(
         Route("/attachments/{filename}", serve_attachment, methods=["GET"]),
         Route("/capture", capture_canvas, methods=["POST"]),
         Route("/dock-bridge/heartbeat", dock_bridge_heartbeat, methods=["GET", "POST"]),
+        Route("/dock-bridge/status", dock_bridge_status, methods=["GET"]),
         Route("/dock-bridge/request-schematic", dock_bridge_request_schematic, methods=["POST"]),
         Route("/dock-bridge/reload-schematic", dock_bridge_reload_schematic, methods=["POST"]),
         Route("/dock-bridge/sch-reload-status", dock_bridge_sch_reload_status, methods=["POST"]),
@@ -5056,4 +5069,13 @@ app = Starlette(
 
 if __name__ == "__main__":
     atexit.register(_cleanup_session_token_file)
-    uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
+
+    class _BoundServer(uvicorn.Server):
+        async def startup(self, sockets: list[Any] | None = None) -> None:
+            global _server_bound_ok
+            await super().startup(sockets=sockets)
+            if self.started:
+                _server_bound_ok = True
+                _persist_session_token(SESSION_TOKEN)
+
+    _BoundServer(uvicorn.Config(app, host=HOST, port=PORT, log_level="warning")).run()

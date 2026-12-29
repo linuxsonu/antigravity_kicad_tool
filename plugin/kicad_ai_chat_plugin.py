@@ -67,7 +67,7 @@ def _resolve_install_dir() -> str:
     cfg_path = os.path.join(os.path.expanduser("~"), ".kicad-pilot", "config.json")
     if os.path.isfile(cfg_path):
         try:
-            with open(cfg_path, "r", encoding="utf-8") as fh:
+            with open(cfg_path, "r", encoding="utf-8-sig") as fh:
                 cfg = json.load(fh)
             idir = os.path.expanduser(str(cfg.get("install_dir") or ""))
             if idir and os.path.isfile(os.path.join(idir, "server.py")):
@@ -117,7 +117,7 @@ def _resolve_venv_python(install_dir: str) -> str:
     cfg_path = os.path.join(os.path.expanduser("~"), ".kicad-pilot", "config.json")
     if os.path.isfile(cfg_path):
         try:
-            with open(cfg_path, "r", encoding="utf-8") as fh:
+            with open(cfg_path, "r", encoding="utf-8-sig") as fh:
                 py = os.path.expanduser(str(json.load(fh).get("python") or ""))
             if py and os.path.isfile(py):
                 return py
@@ -365,6 +365,7 @@ def _paths_in_project(paths: list, project_dir: str | None) -> bool:
     return False
 
 _server_proc = None
+_server_start_lock = threading.Lock()
 _sch_watcher_timer = None
 _active_timers = set()
 _app_exiting = False
@@ -602,6 +603,11 @@ def _build_server_env(base_env: dict | None = None) -> dict:
 
 
 def _ensure_server_running() -> bool:
+    with _server_start_lock:
+        return _ensure_server_running_locked()
+
+
+def _ensure_server_running_locked() -> bool:
     global _server_proc, INSTALL_DIR, DATA_DIR, VENV_PYTHON, SERVER_SCRIPT
     INSTALL_DIR = _resolve_install_dir()
     up, running_mtime = _server_health_info()
@@ -660,10 +666,12 @@ def _ensure_server_running() -> bool:
                 log_fh.close()
             except Exception:
                 pass
-    for _ in range(40):
+    for _ in range(120):
         time.sleep(0.25)
         if _is_server_up():
             return True
+        if _server_proc is not None and _server_proc.poll() is not None:
+            break
     return False
 
 
@@ -2814,6 +2822,7 @@ def _start_schematic_auto_docker(owner_frame=None) -> None:
                             return
                         sch_f = _find_frame_by_kind("schematic")
                         if _is_wx_alive(sch_f):
+                            _state["auto_docked"] = True
                             _dock_in_frame(sch_f, SCH_PANE_NAME, editor="schematic", toggle=True)
                     wx.CallAfter(_do_toggle)
                 if data.get("reload_schematic") and not _app_exiting:
@@ -2891,7 +2900,7 @@ def _start_schematic_auto_docker(owner_frame=None) -> None:
         threading.Thread(target=_poll_bridge, args=(has_sch,), daemon=True).start()
 
     _sch_watcher_timer = _SafeCallbackTimer(_check)
-    _sch_watcher_timer.Start(800)
+    _sch_watcher_timer.Start(400)
 
 
 class AIChatDockPlugin(pcbnew.ActionPlugin):
@@ -2900,9 +2909,14 @@ class AIChatDockPlugin(pcbnew.ActionPlugin):
         self.category = "AI Chat"
         self.description = "Dock the AI Chat panel inside KiCad PCB Editor (and auto-dock in Schematic Editor)"
         self.show_toolbar_button = True
-        icon_cand = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon.png")
-        if os.path.isfile(icon_cand):
-            self.icon_file_name = icon_cand
+        for icon_cand in (
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon.png"),
+            os.path.join(INSTALL_DIR, "pcm", "icon.png"),
+        ):
+            if os.path.isfile(icon_cand):
+                self.icon_file_name = icon_cand
+                self.dark_icon_file_name = icon_cand
+                break
 
     def Run(self) -> None:
         if not _HAS_WEBVIEW:

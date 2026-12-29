@@ -1,0 +1,27 @@
+{
+  "identifier": "com.github.ssbullock.kicad-pilot-schematic",
+  "name": "KiCad Pilot AI Chat (Schematic)",
+  "description": "Open or toggle the KiCad Pilot AI Chat panel in KiCad Schematic Editor",
+  "runtime": {
+    "type": "python",
+    "min_version": "3.9"
+  },
+  "actions": [
+    {
+      "identifier": "toggle-ai-chat-schematic",
+      "name": "AI Chat",
+      "description": "Open or toggle the KiCad Pilot AI Chat panel in Schematic Editor",
+      "show-button": true,
+      "scopes": [
+        "schematic"
+      ],
+      "entrypoint": "kicad_pilot_schematic_action.py",
+      "icons-light": [
+        "icon.png"
+      ],
+      "icons-dark": [
+        "icon.png"
+      ]
+    }
+  ]
+}

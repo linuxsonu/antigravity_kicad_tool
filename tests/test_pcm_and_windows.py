@@ -128,3 +128,133 @@ def test_krt_abi3_wheel_url_resolution_all_platforms(tmp_path: Path) -> None:
         with mock.patch.object(ns["sys"], "platform", plat), mock.patch.object(ns["platform"], "machine", return_value=mach):
             url = resolve_url(str(tmp_path))
             assert url == f"https://github.com/Ssbullock/KiCadRoutingTools/releases/download/v0.25.0/{expected_suffix}"
+
+
+def test_config_json_utf8_bom_and_install_ps1_encoding(tmp_path: Path) -> None:
+    """Ensure plugin parses UTF-8 BOM config.json and install.ps1 writes BOM-free UTF-8."""
+    fake_home = tmp_path / "home"
+    cfg_dir = fake_home / ".kicad-pilot"
+    cfg_dir.mkdir(parents=True)
+    fake_install = tmp_path / "kicad-pilot"
+    fake_install.mkdir()
+    (fake_install / "server.py").write_text("# stub\n", encoding="utf-8")
+    fake_py = fake_install / ".venv" / "Scripts" / "python.exe"
+    fake_py.parent.mkdir(parents=True)
+    fake_py.write_bytes(b"")
+
+    cfg_path = cfg_dir / "config.json"
+    cfg_bytes = json.dumps({"install_dir": str(fake_install), "python": str(fake_py)}).encode("utf-8-sig")
+    assert cfg_bytes.startswith(b"\xef\xbb\xbf")
+    cfg_path.write_bytes(cfg_bytes)
+
+    plugin_src = (ROOT / "plugin" / "kicad_ai_chat_plugin.py").read_text(encoding="utf-8")
+    tree = ast.parse(plugin_src)
+    wanted = {"_resolve_install_dir", "_is_pcm_install", "_pcm_venv_dir", "_venv_python_in", "_resolve_venv_python"}
+    nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in wanted]
+    ns: dict = {
+        "os": __import__("os"),
+        "sys": __import__("sys"),
+        "json": json,
+        "__file__": str(tmp_path / "KiCad" / "10.0" / "scripting" / "plugins" / "kicad_ai_chat_plugin.py"),
+    }
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), "<plugin>", "exec"), ns)
+
+    def _fake_expanduser(p: str) -> str:
+        s = str(p)
+        if s == "~":
+            return str(fake_home)
+        if s.startswith(("~/", "~\\")):
+            return str(fake_home) + s[1:]
+        return s
+
+    with mock.patch.dict(ns["os"].environ, {"KICAD_PILOT_DIR": ""}, clear=False), mock.patch.object(
+        ns["os"].path, "expanduser", side_effect=_fake_expanduser
+    ):
+        assert ns["_resolve_install_dir"]() == str(fake_install)
+        assert ns["_resolve_venv_python"](str(fake_install)) == str(fake_py)
+
+    install_ps1 = (ROOT / "install.ps1").read_text(encoding="utf-8")
+    assert ("UTF8Encoding($false)" in install_ps1) or ("setup_antigravity.py" in install_ps1)
+    assert "Set-Content (Join-Path $CfgDir \"config.json\") -Encoding UTF8" not in install_ps1
+
+
+def test_schematic_ipc_plugin_and_dock_bridge_status(tmp_path: Path) -> None:
+    """Verify Schematic Editor IPC plugin manifest, syntax, BOM handling, and /dock-bridge/status route."""
+    sch_dir = ROOT / "plugin" / "schematic_ipc"
+    manifest_path = sch_dir / "plugin.json"
+    assert manifest_path.is_file()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    actions = manifest.get("actions") or []
+    assert len(actions) == 1
+    action = actions[0]
+    assert action.get("scopes") == ["schematic"]
+    assert action.get("show-button") is True
+    entry_path = sch_dir / action["entrypoint"]
+    assert entry_path.is_file()
+
+    action_src = entry_path.read_text(encoding="utf-8")
+    tree = ast.parse(action_src)
+    assert "STAY_ON_TOP" not in action_src
+    assert "/dock-bridge/status" in action_src
+
+    # Verify UTF-8 BOM config.json parsing in the schematic IPC entrypoint too
+    fake_home = tmp_path / "home"
+    cfg_dir = fake_home / ".kicad-pilot"
+    cfg_dir.mkdir(parents=True)
+    fake_install = tmp_path / "kicad-pilot"
+    fake_install.mkdir()
+    (fake_install / "server.py").write_text("# stub\n", encoding="utf-8")
+    fake_py = fake_install / ".venv" / "Scripts" / "python.exe"
+    fake_py.parent.mkdir(parents=True)
+    fake_py.write_bytes(b"")
+    (cfg_dir / "config.json").write_bytes(
+        json.dumps({"install_dir": str(fake_install), "python": str(fake_py)}).encode("utf-8-sig")
+    )
+
+    wanted = {"_config_path", "_resolve_install_dir", "_venv_python_in", "_resolve_venv_python"}
+    nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in wanted]
+    ns: dict = {
+        "os": __import__("os"),
+        "sys": __import__("sys"),
+        "json": json,
+        "__file__": str(entry_path),
+    }
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(entry_path), "exec"), ns)
+
+    def _fake_expanduser(p: str) -> str:
+        s = str(p)
+        if s == "~":
+            return str(fake_home)
+        if s.startswith(("~/", "~\\")):
+            return str(fake_home) + s[1:]
+        return s
+
+    with mock.patch.dict(ns["os"].environ, {"KICAD_PILOT_DIR": ""}, clear=False), mock.patch.object(
+        ns["os"].path, "expanduser", side_effect=_fake_expanduser
+    ):
+        assert ns["_resolve_install_dir"]() == str(fake_install)
+        assert ns["_resolve_venv_python"](str(fake_install)) == str(fake_py)
+
+    # Confirm server.py exposes GET /dock-bridge/status
+    server_src = (ROOT / "server.py").read_text(encoding="utf-8")
+    assert 'Route("/dock-bridge/status"' in server_src
+    assert hasattr(server, "dock_bridge_status")
+
+    # Confirm Schematic IPC toolbar icon is 24x24 PNG (matching KiCad toolbar icon size)
+    import struct
+
+    sch_icon = sch_dir / "icon.png"
+    assert sch_icon.is_file()
+    raw_icon = sch_icon.read_bytes()
+    assert raw_icon[:8] == b"\x89PNG\r\n\x1a\n"
+    w, h = struct.unpack(">II", raw_icon[16:24])
+    assert (w, h) == (24, 24), f"Expected 24x24 schematic icon, got {w}x{h}"
+
+    # Confirm duplicate/unbound server.py does NOT unlink live TOKEN_FILE on exit
+    fake_tok = tmp_path / ".session_token"
+    fake_tok.write_text(server.SESSION_TOKEN, encoding="utf-8")
+    with mock.patch.object(server, "TOKEN_FILE", fake_tok), mock.patch.object(
+        server, "_server_bound_ok", False
+    ), mock.patch.object(server, "BASE_DIR", tmp_path / "base"):
+        server._cleanup_session_token_file()
+    assert fake_tok.is_file(), "Unbound server must not remove the live server's session token"

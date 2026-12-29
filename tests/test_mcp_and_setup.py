@@ -134,6 +134,7 @@ class TestMcpAndSetup(unittest.TestCase):
             )
             self.assertFalse((fake_home / ".kicad-pilot" / "config.json").exists())
             self.assertEqual(len(dry_res["installed_paths"]), 1)
+            self.assertEqual(len(dry_res["installed_schematic_paths"]), 1)
 
             res = setup_antigravity.install_kicad_docked_plugin(
                 repo_dir=REPO_DIR,
@@ -150,6 +151,12 @@ class TestMcpAndSetup(unittest.TestCase):
             self.assertEqual(cfg["python"], "/opt/kicad-mcp/.venv/bin/python")
             self.assertTrue((fake_docs / "KiCad" / "10.0" / "scripting" / "plugins" / "kicad_ai_chat_plugin.py").exists())
             self.assertEqual(len(res["installed_paths"]), 1)
+            sch_dir = fake_docs / "KiCad" / "10.0" / "plugins" / "kicad_pilot_schematic"
+            self.assertTrue((sch_dir / "plugin.json").exists())
+            self.assertTrue((sch_dir / "kicad_pilot_schematic_action.py").exists())
+            self.assertTrue((sch_dir / "requirements.txt").exists())
+            self.assertTrue((sch_dir / "icon.png").exists())
+            self.assertEqual(len(res["installed_schematic_paths"]), 1)
 
     def test_docked_server_and_plugin_import(self) -> None:
         import agent_runner

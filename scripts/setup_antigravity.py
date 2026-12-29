@@ -384,6 +384,8 @@ def install_kicad_docked_plugin(
     plugin_src = repo_dir / "plugin" / "kicad_ai_chat_plugin.py"
     if not plugin_src.is_file():
         raise FileNotFoundError(f"Docked KiCad plugin not found: {plugin_src}")
+    sch_ipc_dir = repo_dir / "plugin" / "schematic_ipc"
+    icon_src = repo_dir / "pcm" / "icon.png"
 
     if plat.startswith("win"):
         docs_root = docs_dir or (home / "Documents")
@@ -404,13 +406,18 @@ def install_kicad_docked_plugin(
         ]
 
     installed_paths: list[Path] = []
+    installed_schematic_paths: list[Path] = []
     if dry_run:
         print(f"[dry-run] Would write {cfg_path}: {json.dumps(cfg_payload)}")
         for dest_dir in candidates:
             if dest_dir.parent.parent.is_dir():
                 print(f"[dry-run] Would copy {plugin_src} -> {dest_dir / 'kicad_ai_chat_plugin.py'}")
                 installed_paths.append(dest_dir / "kicad_ai_chat_plugin.py")
-        return {"config_path": cfg_path, "installed_paths": installed_paths}
+                if sch_ipc_dir.is_dir():
+                    sch_dest_dir = dest_dir.parent.parent / "plugins" / "kicad_pilot_schematic"
+                    print(f"[dry-run] Would install Schematic 'AI Chat' IPC plugin -> {sch_dest_dir}")
+                    installed_schematic_paths.append(sch_dest_dir / "plugin.json")
+        return {"config_path": cfg_path, "installed_paths": installed_paths, "installed_schematic_paths": installed_schematic_paths}
 
     cfg_dir.mkdir(parents=True, exist_ok=True)
     cfg_path.write_text(json.dumps(cfg_payload, indent=2) + "\n", encoding="utf-8")
@@ -424,6 +431,18 @@ def install_kicad_docked_plugin(
             shutil.copy2(plugin_src, dest_file)
             print(f"==> Installed docked 'AI Chat' plugin -> {dest_file}")
             installed_paths.append(dest_file)
+            if sch_ipc_dir.is_dir():
+                sch_dest_dir = parent_ver_dir / "plugins" / "kicad_pilot_schematic"
+                sch_dest_dir.mkdir(parents=True, exist_ok=True)
+                for fname in ("plugin.json", "requirements.txt", "kicad_pilot_schematic_action.py"):
+                    shutil.copy2(sch_ipc_dir / fname, sch_dest_dir / fname)
+                sch_icon_src = sch_ipc_dir / "icon.png"
+                if sch_icon_src.is_file():
+                    shutil.copy2(sch_icon_src, sch_dest_dir / "icon.png")
+                elif icon_src.is_file():
+                    shutil.copy2(icon_src, sch_dest_dir / "icon.png")
+                print(f"==> Installed Schematic 'AI Chat' IPC plugin -> {sch_dest_dir}")
+                installed_schematic_paths.append(sch_dest_dir / "plugin.json")
 
     if not installed_paths:
         print("NOTE: Could not find an existing KiCad 9.0/10.0 user folder.")
@@ -436,7 +455,7 @@ def install_kicad_docked_plugin(
             print("WARN: System Python is missing 'wx.html2' (required for the docked AI Chat WebView panel).")
             print("      On Debian/Ubuntu: sudo apt install python3-wxgtk-webview4.0")
 
-    return {"config_path": cfg_path, "installed_paths": installed_paths}
+    return {"config_path": cfg_path, "installed_paths": installed_paths, "installed_schematic_paths": installed_schematic_paths}
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
